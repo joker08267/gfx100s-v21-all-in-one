@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.o
+*.elf
+*.su
+*.tmp
+FFBOOT.BIN
