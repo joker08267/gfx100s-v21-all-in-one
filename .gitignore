@@ -4,4 +4,33 @@ __pycache__/
 *.elf
 *.su
 *.tmp
-FFBOOT.BIN
+
+# Local firmware, test cards and build outputs
+/release-bins/
+/sd-card/
+/build/
+/dist/
+*.[Bb][Ii][Nn]
+*.[Dd][Aa][Tt]
+*.[Ff][Ww]
+*.[Ii][Mm][Gg]
+*.[Zz][Ii][Pp]
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.bundle
+
+# Keep animation and audio files out of source commits
+*.[Gg][Ii][Ff]
+*.[Aa][Pp][Nn][Gg]
+*.[Mm][Oo][Vv]
+*.[Mm][Pp]4
+*.[Ww][Ee][Bb][Mm]
+*.[Mm][Pp]3
+*.[Ww][Aa][Vv]
+*.[Aa][Aa][Cc]
+*.[Mm]4[Aa]
+*.[Ff][Ll][Aa][Cc]
+*.[Oo][Gg][Gg]
+*.[Oo][Pp][Uu][Ss]
