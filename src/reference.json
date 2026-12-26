@@ -1,0 +1,30 @@
+{
+  "text_sha256": {
+    "crop_rsz": "9e37d3bc515802d5bf1ddab90e6136a850144989bb66a674de5d0e4c7d89ee80",
+    "crop_osd": "252ca03a55b2cce1917b030a5b675498b3ac19125c0b9ee2e6e007b9f406c49a",
+    "crop_postview": "26ff834faf7645f8c4eee93b7622032694f9bc0a9ae70560bb2c670ebb0f05aa",
+    "clarity_softglow": "90d7f276d2e34d88a23a830b1cd63d8cc95cad7d513fb892d3377fc242bc9b5b",
+    "lens_shading_meike85": "29ae4b741f7d6025b87af20b2d6c457ed4089f68f61ba529274579ef3402290c",
+    "starburst_cross4": "26cf154cdddef687b7ab5487f87f31412c2c303ad0e7d1f7f400e2936f08ae14"
+  },
+  "eye_bytes": {
+    "code": 11040,
+    "retry": 914,
+    "work": 2624
+  },
+  "crop_fn_bytes": {
+    ".fn_main": 100,
+    ".fn_tail": 36,
+    ".fn_allow": 8
+  },
+  "af5_segments": [
+    [
+      10392,
+      10392
+    ],
+    [
+      8848,
+      16556
+    ]
+  ]
+}
