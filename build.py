@@ -1,77 +1,120 @@
-"""Compile the portable V2.1 modules and audit the complete build's inputs."""
+"""Local component check or complete V2.1.1 reconstruction. No network or device I/O."""
 import argparse
+from contextlib import redirect_stdout
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
 from subprocess import CalledProcessError
 import sys
-import os
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-# Python -I excludes the current directory. Use only the source tree next to this file.
-sys.path.insert(0, str(ROOT / 'src'))
+sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
+from rebuild.inputs import INPUTS, TEMPLATES, LOCK, prepare, rebuild_base, sha
 
-# Reference hashes from local source records, not publisher signatures.
-DAT_SIZE = 50197040
-INPUTS = {
-    'GFX100S 2.13': 'ea997915ac5accc79699392b47909bb29506f66ec8d571e5804dd1fb0408fd12',
-    'v34 native application (GFX100S 2.12)': 'd3919849a5615fb349715c4f0570673eaa8b502d270cb24eabdaf1d9155da58b',
+# Comparison data only, not inputs to the composer or the compression algorithm.
+EXPECTED = {
+    'FFINIT.BIN': '2d3442e3aec2a88d549827915a45275b600b502ad6f858ac91db928433011368',
+    'FFBOOT.BIN': '2e1269acc5529325d0d092bd3b488229fb48a1dee4d387ea05dee5698b9f8591',
 }
 
 
-def digest(path):
-    if not path.is_file() or path.stat().st_size != DAT_SIZE:
+def check_dat(path, version):
+    if not path.is_file() or path.stat().st_size != 50197040:
         raise ValueError('Unexpected DAT file or size')
     h = hashlib.sha256()
     with path.open('rb') as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b''):
             h.update(chunk)
+    if h.hexdigest() != INPUTS[version]:
+        raise ValueError('DAT does not match the GFX100S ' + version + ' reference')
     return h.hexdigest()
 
 
-def audit(path):
-    value = digest(path)
-    if value != INPUTS['GFX100S 2.13']:
-        raise ValueError('DAT does not match the GFX100S 2.13 reference')
-    return {
-        'firmware_sha256': value,
-        'missing_firmware_inputs': [name for name, sha in INPUTS.items() if value != sha],
-        'legacy_dependencies': [
-            'v34/v25 baseline recipe, separate application input and non-source resources',
-            'V2.1 historical packager depends on earlier prebuilt pairs and verification data',
-        ],
-    }
+def full(args, clang, work, supplied):
+    from rebuild import pipeline
+    out = args.output.resolve()
+    if out == ROOT or ROOT in out.parents or out.exists():
+        raise ValueError('Choose a new output directory outside this repository')
+    upstream = args.upstream.resolve(strict=True)
+    if out == upstream or upstream in out.parents:
+        raise ValueError('Keep outputs separate from upstream sources')
+    root = work / 'v34'
+    compiler = prepare(upstream, root, clang, args.allow_upstream_templates)
+    pair = rebuild_base(root, work / 'diagnostic', clang,
+                        args.native_dat.resolve(), args.firmware.resolve())
+    result, stats = pipeline.pack(pair, root, clang)
+    files = dict(zip(pipeline.NAMES, result))
+    actual = {name: sha(data) for name, data in files.items()}
+    if actual != EXPECTED:
+        raise ValueError('Reference mismatch. No files published. Computed: ' + str(actual))
+    report = dict(target='full', verified_dat_sha256=supplied, compiler=compiler, upstream=LOCK['commit'],
+                  required_templates=list(TEMPLATES), source_only=False,
+                  previous_release_inputs=[], sd_image_built=True, sha256=actual,
+                  sizes={name: len(data) for name, data in files.items()}, **stats)
+    # Use a new folder, never overwrite an existing build or card root.
+    out.mkdir(parents=True, exist_ok=False)
+    for name, data in files.items():
+        with (out / name).open('xb') as stream:
+            stream.write(data)
+        if sha((out / name).read_bytes()) != actual[name]:
+            raise OSError('Readback failed: ' + name)
+    (out / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('target', choices=('modules', 'audit'),
-                        help='audit also checks prerequisites for the historical SD image')
+    parser.add_argument('target', choices=('modules', 'audit', 'full'))
     parser.add_argument('--clang', required=True, type=Path, help='NDK r27d clang executable')
-    parser.add_argument('--firmware', type=Path, help='local GFX100S 2.13 DAT, required for audit')
+    parser.add_argument('--firmware', type=Path, help='local GFX100S 2.13 DAT')
+    parser.add_argument('--native-dat', type=Path, help='local GFX100S 2.12 DAT')
+    parser.add_argument('--upstream', type=Path, help='verified v34 dependency directory')
+    parser.add_argument('--allow-upstream-templates', action='store_true',
+                        help='allow the two pinned third-party compiled loader components')
+    parser.add_argument('--output', type=Path, help='new output directory outside the repository')
     args = parser.parse_args()
-    if args.target == 'audit' and not args.firmware:
-        parser.error('audit requires --firmware')
     if not __debug__:
         parser.error('Do not disable checks with -O')
+    if args.target in ('audit', 'full') and not args.firmware:
+        parser.error('--firmware is required')
+    if args.target == 'full' and not (args.native_dat and args.upstream and args.output):
+        parser.error('full also requires --native-dat, --upstream and --output')
+    if args.target != 'full' and (args.output or args.upstream or args.allow_upstream_templates):
+        parser.error('output and upstream options require full')
+    for key in ('CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'OBJC_INCLUDE_PATH',
+                'COMPILER_PATH', 'LIBRARY_PATH', 'GCC_EXEC_PREFIX'):
+        os.environ.pop(key, None)
     try:
-        # Prevent environment flags from injecting external project headers.
-        for name in ('CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'OBJC_INCLUDE_PATH',
-                     'COMPILER_PATH', 'LIBRARY_PATH', 'GCC_EXEC_PREFIX'):
-            os.environ.pop(name, None)
-        from package import build_modules
-        report = audit(args.firmware) if args.firmware else {}
+        supplied = {}
+        for version, path in [('2.12', args.native_dat), ('2.13', args.firmware)]:
+            if path:
+                supplied[version] = check_dat(path, version)
         clang = args.clang.resolve(strict=True)
-        with tempfile.TemporaryDirectory(prefix='gfx21-modules-') as folder:
-            report.update(build_modules(Path(folder), clang))
-    except (OSError, ValueError, ImportError, CalledProcessError, AssertionError) as exc:
+        with tempfile.TemporaryDirectory(prefix='gfx21-local-') as folder:
+            if args.target == 'full':
+                log = io.StringIO()
+                try:
+                    with redirect_stdout(log):
+                        report = full(args, clang, Path(folder), supplied)
+                except Exception:
+                    print(log.getvalue(), file=sys.stderr)
+                    raise
+            else:
+                from package import build_modules
+                report = build_modules(Path(folder), clang)
+                report.update(target=args.target, sd_image_built=False)
+                if args.target == 'audit':
+                    report.update(missing_firmware_inputs=sorted(INPUTS.keys() - supplied.keys()),
+                                  required_templates=list(TEMPLATES), source_only=False)
+        if supplied:
+            report['verified_dat_sha256'] = supplied
+    except (OSError, ValueError, ImportError, CalledProcessError, AssertionError, RuntimeError) as exc:
         parser.exit(1, f'Build error: {type(exc).__name__}: {exc}\n')
-    report['target'] = args.target
-    report['sd_image_built'] = False
     print(json.dumps(report, indent=2))
     if args.target == 'audit' and report['missing_firmware_inputs']:
-        print('Module checks passed. Full image blocked by the v34 native input. See README.', file=sys.stderr)
         return 2
     return 0
 

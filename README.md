@@ -7,32 +7,18 @@
 
 本仓库仅提供开源补丁源码与构建脚本，不包含任何富士官方固件文件；请使用者自行从富士官网获取 2.13 固件后在本地构建。
 
-## 本地构建状态
+## V2.1.1 本地复现
 
-**可从源码编译并链接 9 组 ARM 模块。仅有官方 2.13 固件时，无法生成完整的 SD 启动文件。** 上游 v34 的应用区还依赖 2.12，旧打包器也需要前序版本的产物。[构建范围、核验结果与源码来源](BUILD.md)列出了已验证项目和缺失输入。
+**现在可以不读取旧版启动包，在本地重建 V2.1.1。** 在 Windows 上使用 GFX100S 官方 **2.12 和 2.13** 两个 DAT、此项目的源码和固定版本的公开上游依赖，重建的两个文件均与原发布版逐字节相同。无需下载 v24、v34 或 D34.2-R 成品。
 
-请在[富士 GFX100S 官方固件页面](https://www.fujifilm-x.com/global/support/download/firmware/cameras/gfx100s/)核对机型和版本。官方固件和构建产物只保存在本地。请勿上传到仓库、议题或发布附件。GitHub 自动生成的源码包不能直接放入相机使用。
+**完整构建仍有两个预编译依赖。** 上游 FujiMod 提供的 XP4 加载器和快速读卡模板共 7,748 字节。它们不在本仓库中。完整构建还会使用上游的基础差分资源。严格限定为纯源码加两个 DAT 时，依赖仍不齐全。
 
-### Windows 复跑
+- [按步骤复跑完整构建并核对 SHA-256](BUILD.md)
+- 只验证 9 组 ARM 模块时，无需固件或上述两个组件，使用 `build.py modules`。
+- `build.py audit` 校验本地 DAT 并复编模块。只给 2.13 时返回 2。两份 DAT 都匹配时返回 0，该模式不输出启动文件。
+- 完整复现请使用 **main 分支**。历史标签保留发布时的源码快照。源码压缩包不能直接放入相机使用。
 
-准备 Python 3.9 或更高版本和 Android NDK r27d（Clang 18.0.4，含 LLD）。在仓库根目录打开 PowerShell。下面的示例使用环境变量 `ANDROID_NDK_HOME` 指向 NDK 根目录，虚拟环境放在仓库外。
-
-```powershell
-$envDir = Join-Path $env:LOCALAPPDATA 'gfx21-python'
-python -m venv $envDir
-$py = Join-Path $envDir 'Scripts\python.exe'
-$clang = Join-Path $env:ANDROID_NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_64\bin\clang.exe'
-& $py -m pip install -r requirements.txt
-& $py -X utf8 -I -B build.py modules --clang $clang
-```
-
-模块检查在临时目录运行，成功时返回 0 并打印各段摘要。要核对完整构建的输入，请把示例路径换成本地 2.13 文件的位置。
-
-```powershell
-& $py -X utf8 -I -B build.py audit --clang $clang --firmware 'C:\firmware\GXUP0004.DAT'
-```
-
-`audit` 会校验整份 DAT 的长度和 SHA-256，复跑模块构建并核对上游的输入要求。单独提供 2.13 时预期返回 2，报告缺少的输入以及 `sd_image_built: false`。固件校验失败或编译失败会返回 1。该命令不会生成可启动镜像。
+请在[富士 GFX100S 官方固件页面](https://www.fujifilm-x.com/global/support/download/firmware/cameras/gfx100s/)核对机型及版本，以官网实际提供的下载为准。请自行准备有权使用的旧版文件，勿上传固件、编译结果或启动卡内容。
 
 ### 提交前检查
 
@@ -43,7 +29,7 @@ $clang = Join-Path $env:ANDROID_NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_6
 | 功能 | 研究内容 | 相关文件 |
 | --- | --- | --- |
 | 人脸与眼部对焦 | AF5 局部复检、侧脸补搜、R2 Lite 眼位候选与短时跟踪，沿用上游 KCF2 和 30 秒定时逻辑 | [advisory21.c](src/advisory21.c)、[side21.c](src/side21.c)、[carry21.inc](src/carry21.inc) |
-| 胶片模拟 | REALA ACE（RA）与 FORTE CHROME（FC）的成像处理，关注取景预览和 JPEG 输出的一致性 | [compose.py](legacy/compose.py) |
+| 胶片模拟 | REALA ACE（RA）与 FORTE CHROME（FC）的成像处理，关注取景预览和 JPEG 输出的一致性 | [compose.py](rebuild/compose.py) |
 | 星芒、黑柔与柔焦 | 清晰度设为 `-3`、`-4`、`-5` 时，分别对应四线十字星芒、黑柔与柔焦 | [starburst_cross4.c](src/starburst_cross4.c)、[clarity_softglow.c](src/clarity_softglow.c) |
 | 四档数码裁切 | Fn 键循环选择 80、60、40、24 MP 或关闭裁切，配合取景框线和拍后回显 | [crop_fn.S](src/crop_fn.S)、[crop_osd.c](src/crop_osd.c)、[crop_postview.c](src/crop_postview.c)、[crop_rsz.S](src/crop_rsz.S) |
 | 镜头暗角校正 | 针对美科 GF 85mm F1.8 STM 的校正参数 | [lens_shading_meike85.c](src/lens_shading_meike85.c) |
