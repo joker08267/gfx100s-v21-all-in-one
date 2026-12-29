@@ -1,4 +1,10 @@
 {
+  "crop_jpeg_sha256": {
+    ".core": "41f0d9b484fc2a13a0069f8f03bc8c828bb6826bdd3bd72baa882bc6f5f20954",
+    ".rsz": "aa7ae7790f5c284a7bc770701fee6f141faf1b89830738fe43356d9cb5107585",
+    ".guard": "35c804faa892fcfa62ba408017336b290f75f3b949b8f45b963a734172601bbc",
+    ".tail": "5e19e32285e00c4634c64c5773ab76aabc426b087620c24cebc9a4a1851ced18"
+  },
   "text_sha256": {
     "crop_rsz": "9e37d3bc515802d5bf1ddab90e6136a850144989bb66a674de5d0e4c7d89ee80",
     "crop_osd": "252ca03a55b2cce1917b030a5b675498b3ac19125c0b9ee2e6e007b9f406c49a",

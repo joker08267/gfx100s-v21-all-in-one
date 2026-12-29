@@ -1,4 +1,4 @@
-"""Local component check or complete V2.1.1 reconstruction. No network or device I/O."""
+"""Local component check or complete public reconstruction. No network or device I/O."""
 import argparse
 from contextlib import redirect_stdout
 import hashlib
@@ -16,6 +16,10 @@ from rebuild.inputs import INPUTS, TEMPLATES, LOCK, prepare, rebuild_base, sha
 
 # Comparison data only, not inputs to the composer or the compression algorithm.
 EXPECTED = {
+    'FFINIT.BIN': 'ccb26f58eecd406ef6911e77eb0b15b19632b834f894a2b88950d7ab8df5fc13',
+    'FFBOOT.BIN': '7cad4d90d9f6d24883b44f538b4c59aa6fec8fa11519c4bc078b3d19067f39f8',
+}
+EXPECTED_V211 = {
     'FFINIT.BIN': '2d3442e3aec2a88d549827915a45275b600b502ad6f858ac91db928433011368',
     'FFBOOT.BIN': '2e1269acc5529325d0d092bd3b488229fb48a1dee4d387ea05dee5698b9f8591',
 }
@@ -45,12 +49,13 @@ def full(args, clang, work, supplied):
     compiler = prepare(upstream, root, clang, args.allow_upstream_templates)
     pair = rebuild_base(root, work / 'diagnostic', clang,
                         args.native_dat.resolve(), args.firmware.resolve())
-    result, stats = pipeline.pack(pair, root, clang)
+    result, stats = pipeline.pack(pair, root, clang, dat=args.firmware.resolve(), legacy=args.legacy_v211)
     files = dict(zip(pipeline.NAMES, result))
     actual = {name: sha(data) for name, data in files.items()}
-    if actual != EXPECTED:
+    if actual != (EXPECTED_V211 if args.legacy_v211 else EXPECTED):
         raise ValueError('Reference mismatch. No files published. Computed: ' + str(actual))
     report = dict(target='full', verified_dat_sha256=supplied, compiler=compiler, upstream=LOCK['commit'],
+                  version='v2.1.1' if args.legacy_v211 else 'v2.1.2-rc.1',
                   required_templates=list(TEMPLATES), source_only=False,
                   previous_release_inputs=[], sd_image_built=True, sha256=actual,
                   sizes={name: len(data) for name, data in files.items()}, **stats)
@@ -75,7 +80,10 @@ def main():
     parser.add_argument('--allow-upstream-templates', action='store_true',
                         help='allow the two pinned third-party compiled loader components')
     parser.add_argument('--output', type=Path, help='new output directory outside the repository')
+    parser.add_argument('--legacy-v211', action='store_true', help='reproduce V2.1.1 without the JPEG fix')
     args = parser.parse_args()
+    if args.legacy_v211 and args.target != 'full':
+        parser.error('--legacy-v211 requires full')
     if not __debug__:
         parser.error('Do not disable checks with -O')
     if args.target in ('audit', 'full') and not args.firmware:

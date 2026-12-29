@@ -304,10 +304,14 @@ def build_modules(t, clang):
     target, sizes = link_af5(t)
     memory = link_eyes(t, target)
     link_imaging(t)
-    modules = ['af5', 'combined', 'crop_rsz', 'crop_osd', 'crop_fn', 'crop_postview',
+    from rebuild import crop_jpeg
+    crop_jpeg.link(clang, t / 'crop_jpeg.elf')
+    modules = ['crop_jpeg', 'af5', 'combined', 'crop_rsz', 'crop_osd', 'crop_fn', 'crop_postview',
                'clarity_softglow', 'lens_shading_meike85', 'starburst_cross4']
     sections = {name: inspect_elf(t / (name + '.elf')) for name in modules}
     ref = json.loads((D / 'reference.json').read_text(encoding='utf8'))
+    if {k: v['sha256'] for k, v in sections['crop_jpeg'].items()} != ref['crop_jpeg_sha256']:
+        raise ValueError('JPEG section digest differs')
     # Only six .text hashes were recorded by the original project. Other
     # comparisons below concern sizes, not byte identity or in-camera behavior.
     for name, expected in ref['text_sha256'].items():
